@@ -1,0 +1,334 @@
+SET SERVEROUTPUT ON;
+
+SHOW USER;
+SHOW CON_NAME;
+SELECT * FROM SESSION_PRIVS;
+
+SELECT * FROM MERCADERIA;
+
+
+GRANT CREATE VIEW TO ADMINPAQUETES;
+
+CREATE TABLE CLIENTES (
+    ClienteId NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    Nombre    VARCHAR2(100),
+    Telefono  VARCHAR2(20),
+    Direccion VARCHAR2(200)
+);
+
+SELECT * FROM 
+ CLIENTES;
+ 
+ SELECT * FROM MERCADERIA;
+
+ALTER TABLE MERCADERIA
+ADD ClienteId NUMBER;
+
+ALTER TABLE MERCADERIA
+ADD CONSTRAINT FK_MERCADERIA_CLIENTE
+FOREIGN KEY (ClienteId)
+REFERENCES CLIENTES(ClienteId);
+
+INSERT INTO CLIENTES (Nombre, Telefono, Direccion)
+VALUES ('Juan Perez', '5555-1234', 'Guatemala');
+--c
+INSERT INTO MERCADERIA (Descripcion, PesoKg, UsuarioCreacion, ClienteId)
+VALUES ('play stastion', 8.5, USER, 1);
+
+
+ SELECT * FROM MERCADERIA;
+
+
+CREATE TABLE BANCOS (
+BancoId NUMBER PRIMARY KEY,
+NombreBanco VARCHAR2(100) NOT NULL,
+TasaCambio NUMBER(10,4) NOT NULL
+);
+
+INSERT INTO BANCOS (BancoId, NombreBanco, TasaCambio)
+VALUES (1, 'Banco Industrial', 7.75);
+
+INSERT INTO BANCOS (BancoId, NombreBanco, TasaCambio)
+VALUES (2, 'Banrural', 7.78);
+
+INSERT INTO BANCOS (BancoId, NombreBanco, TasaCambio)
+VALUES (3, 'BAC', 7.74);
+
+
+SELECT * FROM BANCOS;
+
+SELECT AVG(TasaCambio) AS PROMEDIO
+FROM BANCOS;
+
+CREATE TABLE HISTORICO_TASAS (
+    TasaId       NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    FechaTasa    DATE DEFAULT SYSDATE,
+    TasaPromedio NUMBER(10,4) NOT NULL
+);
+
+INSERT INTO HISTORICO_TASAS (TasaPromedio)
+VALUES (7.7567);
+
+SELECT * FROM HISTORICO_TASAS;
+
+
+CREATE OR REPLACE TRIGGER TRG_MERCADERIA
+BEFORE INSERT ON MERCADERIA
+FOR EACH ROW
+BEGIN
+    IF :NEW.PaqueteId IS NULL THEN
+        SELECT SEQ_MERCADERIA.NEXTVAL
+        INTO :NEW.PaqueteId
+        FROM DUAL;
+    END IF;
+END;
+/
+
+
+
+
+
+SELECT * FROM MERCADERIA;
+CREATE TABLE MERCADERIA (
+    PaqueteId NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    Descripcion VARCHAR2(255),
+    PesoKg NUMBER(10,2) NOT NULL,
+    FechaIngreso DATE DEFAULT SYSDATE,
+    FechaSalida DATE,
+    Estado VARCHAR2(20) DEFAULT 'BODEGA',
+    UsuarioCreacion VARCHAR2(50)
+);
+
+INSERT INTO MERCADERIA (Descripcion, PesoKg, UsuarioCreacion)
+VALUES ('Caja con ropa', 5.50, 'ADMINPAQUETES');
+
+INSERT INTO MERCADERIA (Descripcion, PesoKg,Estado, UsuarioCreacion)
+VALUES ('Caja con leña', 8.50, 'Bodega','ADMINPAQUETES',2);
+
+
+SELECT * FROM MERCADERIA;
+
+
+
+
+CREATE TABLE FACTURAS_ENCABEZADO (
+    FacturaId      NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    PaqueteId      NUMBER,
+    FechaFactura   DATE DEFAULT SYSDATE,
+    TasaAplicada   NUMBER(10,4),
+    TotalQuetzales NUMBER(15,2),
+
+    CONSTRAINT FK_FACTURA_PAQUETE
+    FOREIGN KEY (PaqueteId)
+    REFERENCES MERCADERIA(PaqueteId)
+);
+
+INSERT INTO FACTURAS_ENCABEZADO (PaqueteId, TasaAplicada, TotalQuetzales)
+VALUES (1, 7.75, 150.00);
+
+
+CREATE TABLE LOGS (
+    LogId    NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    Usuario  VARCHAR2(50),
+    Accion   VARCHAR2(100),
+    Fecha    DATE DEFAULT SYSDATE
+);
+
+
+INSERT INTO LOGS (Usuario, Accion)
+VALUES ('ADMINPAQUETES', 'Ingreso exitoso de paquete');
+
+SELECT * FROM LOGS;
+
+CREATE TABLE ERRORES_LOGS (
+    ErrorId        NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    Usuario        VARCHAR2(50),
+    ErrorMensaje   VARCHAR2(500),
+    Fecha          DATE DEFAULT SYSDATE
+);
+
+
+INSERT INTO ERRORES_LOGS (Usuario, ErrorMensaje)
+VALUES ('ADMINPAQUETES', 'Prueba de error');
+
+SELECT * FROM ERRORES_LOGS;
+
+CREATE TABLE FACTURAS_DETALLE (
+    DetalleId         NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    FacturaId         NUMBER,
+    Concepto          VARCHAR2(50),
+    MontoUsdDia       NUMBER(10,4),
+    Dias              NUMBER,
+    SubtotalQuetzales NUMBER(15,2),
+
+    CONSTRAINT FK_DETALLE_FACTURA
+    FOREIGN KEY (FacturaId)
+    REFERENCES FACTURAS_ENCABEZADO(FacturaId)
+);
+
+CREATE OR REPLACE PROCEDURE PROCEDIMIENTO_CALCULAR_TASA (
+    Parametro_TasaFinal OUT NUMBER
+)
+AS
+BEGIN
+    SELECT AVG(TasaCambio)
+    INTO Parametro_TasaFinal
+    FROM BANCOS;
+
+    INSERT INTO HISTORICO_TASAS (TasaPromedio)
+    VALUES (Parametro_TasaFinal);
+END;
+/
+
+
+DECLARE
+    v_tasa NUMBER;
+BEGIN
+    PROCEDIMIENTO_CALCULAR_TASA(v_tasa);
+    DBMS_OUTPUT.PUT_LINE('La tasa promedio es: ' || v_tasa);
+END;
+/
+
+CREATE OR REPLACE PROCEDURE PROCEDIMIENTO_DESPACHO (
+    P_PAQUETE_ID   IN NUMBER,
+    P_FECHA_SALIDA IN DATE
+)
+AS
+    V_PESO           NUMBER;
+    V_FECHA_INGRESO  DATE;
+    V_DIAS           NUMBER;
+    V_TASA           NUMBER;
+    V_TOTAL          NUMBER;
+    V_FACTURA_ID     NUMBER;
+    V_ERROR          VARCHAR2(500);
+BEGIN
+    -- 1. Obtener datos del paquete
+    SELECT PesoKg, FechaIngreso--AQUI OBTENEMOS LOS DATOS PESOS Y LA FECHA DE INGRESO DE UN PAQUETE 
+    INTO V_PESO, V_FECHA_INGRESO
+    FROM MERCADERIA
+    WHERE PaqueteId = P_PAQUETE_ID;
+
+    -- 2. Calcular días
+    V_DIAS := CEIL(P_FECHA_SALIDA - V_FECHA_INGRESO);
+
+    IF V_DIAS <= 0 THEN
+        V_DIAS := 1;
+    END IF;
+
+    -- 3. Calcular tasa promedio
+    PROCEDIMIENTO_CALCULAR_TASA(V_TASA);--AQUI GUARDAMOS LA TASA PROMEDIO
+
+    -- 4. Calcular total
+    V_TOTAL := (0.237 + 0.334 + 6) * V_DIAS * V_PESO * V_TASA;
+     
+    -- 5. Insertar encabezado
+    INSERT INTO FACTURAS_ENCABEZADO (PaqueteId, FechaFactura, TasaAplicada, TotalQuetzales)
+    VALUES (P_PAQUETE_ID, P_FECHA_SALIDA, V_TASA, V_TOTAL)
+    RETURNING FacturaId INTO V_FACTURA_ID;
+
+    -- 6. Insertar detalle
+    INSERT INTO FACTURAS_DETALLE (FacturaId, Concepto, MontoUsdDia, Dias, SubtotalQuetzales)
+    VALUES (V_FACTURA_ID, 'Seguridad', 0.237, V_DIAS, 0.237 * V_DIAS * V_PESO * V_TASA);
+
+    INSERT INTO FACTURAS_DETALLE (FacturaId, Concepto, MontoUsdDia, Dias, SubtotalQuetzales)
+    VALUES (V_FACTURA_ID, 'Almacenaje', 0.334, V_DIAS, 0.334 * V_DIAS * V_PESO * V_TASA);
+
+    INSERT INTO FACTURAS_DETALLE (FacturaId, Concepto, MontoUsdDia, Dias, SubtotalQuetzales)
+    VALUES (V_FACTURA_ID, 'Custodia', 6, V_DIAS, 6 * V_DIAS * V_PESO * V_TASA);
+
+    -- 7. Actualizar mercadería
+    UPDATE MERCADERIA
+    SET FechaSalida = P_FECHA_SALIDA,
+        Estado = 'DESPACHADO'
+    WHERE PaqueteId = P_PAQUETE_ID;
+
+    -- 8. Log de éxito
+    INSERT INTO LOGS (Usuario, Accion)
+    VALUES (USER, 'Despacho del paquete ' || P_PAQUETE_ID);
+
+EXCEPTION
+    WHEN OTHERS THEN
+        V_ERROR := SQLERRM;
+
+        INSERT INTO ERRORES_LOGS (Usuario, ErrorMensaje)
+        VALUES (USER, 'Error en despacho paquete ' || P_PAQUETE_ID || ': ' || V_ERROR);
+
+        RAISE;
+END;
+/
+
+BEGIN
+    PROCEDIMIENTO_DESPACHO(
+        63,
+        TO_DATE('25/04/2026','DD/MM/YYYY')
+    );
+END;
+/
+
+
+
+
+
+SHOW ERRORS PROCEDURE PROCEDIMIENTO_DESPACHO;
+
+SELECT * FROM MERCADERIA;
+SELECT * FROM FACTURAS_ENCABEZADO;
+SELECT * FROM FACTURAS_DETALLE;
+SELECT * FROM LOGS;
+SELECT * FROM ERRORES_LOGS;
+
+DELETE FROM FACTURAS_DETALLE;
+DELETE FROM FACTURAS_ENCABEZADO;
+DELETE FROM MERCADERIA;
+DELETE FROM HISTORICO_TASAS;
+DELETE FROM BANCOS;
+DELETE FROM LOGS;
+DELETE FROM ERRORES_LOGS;
+
+COMMIT;
+
+SELECT * FROM  VISTA_TOTAL_FACTURAS ;
+
+CREATE VIEW VISTA_TOTAL_FACTURAS AS
+SELECT 
+    F.FacturaId,
+    C.Nombre AS Cliente,
+    M.Descripcion,
+    F.FechaFactura,
+    F.TotalQuetzales
+FROM FACTURAS_ENCABEZADO F
+INNER JOIN MERCADERIA M ON F.PaqueteId = M.PaqueteId
+INNER JOIN CLIENTES C ON M.ClienteId = C.ClienteId;
+
+CREATE OR REPLACE PROCEDURE ERROR_SIN_PERMISO (
+    P_ACCION IN VARCHAR2
+)
+AS
+    PRAGMA AUTONOMOUS_TRANSACTION;
+BEGIN
+    INSERT INTO ERRORES_LOGS (Usuario, ErrorMensaje)
+    VALUES (
+        USER,
+        'Acceso denegado: el usuario no tiene permisos para ' || P_ACCION
+    );
+
+    COMMIT;
+
+    RAISE_APPLICATION_ERROR(
+        -20020,
+        'Acceso denegado: este usuario solo tiene permisos de consulta autorizada.'
+    );
+END;
+/
+
+BEGIN
+    ADMINPAQUETES.ERROR_SIN_PERMISO('consultar la tabla MERCADERIA directamente');
+END;
+/
+
+SELECT * FROM ERRORES_LOGS;
+
+GRANT EXECUTE ON ERROR_SIN_PERMISO TO C##CONSULTA_MERCADERIA;
+SELECT * FROM ADMINPAQUETES.MERCADERIA;
+
+SELECT * FROM ADMINPAQUETES.VISTA_TOTAL_FACTURAS;
