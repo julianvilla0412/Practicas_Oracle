@@ -1,200 +1,121 @@
---manejo de triggers 
+-- Manejo de SP
 
---crear un triggers que permita validar si una edad es correcta o caso contrario generar un exeption error 
+-- EJEMPLO 1
+-- Crear una SP que me permita generar todos los valores de una nueva columna.
+-- Agregar el campo patients_age en la tabla PATIENTS y generar todos sus valores desde un procedimiento almacenado
 
-CREATE OR REPLACE TRIGGER tr_validate_age-- le ponemos el nombre al trigger|
-BEFORE INSERT ON PATIENTS -- en que momento va actuar el trigger por ejemplo aqui seria cuando vayamos a insertar 
-FOR EACH ROW --aqui va a hacer campo por campo toda la tabla
-DECLARE--creamos variables 
-age_value NUMBER :=0;--edad 
-BEGIN 
+SELECT SYSDATE FROM DUAL;
+SELECT TO_DATE(SYSDATE, 'YY-MM-DD') FROM DUAL;
+SELECT TRUNC(MONTHS_BETWEEN(SYSDATE, TO_DATE('2000-06-10', 'YY-MM-DD')) / 12) FROM DUAL;
 
-SELECT TRUNC(MONTHS_BETWEEN(SYSDATE, TO_DATE(:NEW.PATIENT_DATE_OF_BIRTH))/12)
-INTO age_value FROM DUAL;--se revisa la fecha que se obtiene 
+ALTER TABLE PATIENTS ADD PATIENTS_AGE INTEGER;
 
-if age_value != :NEW.PATIENTS_AGE-- se validad que este correcto 
-then
-RAISE_APPLICATION_ERROR(-20001,'EL VALOR DE LA EDAD ES INCORRECTO');-- guardamos el error 
-end if;
-
-END;
-/
-
-declare 
- new_ID NUMBER := 1;
- begin
- patients_row_create(new_ID,'m',DATE '2001-06-10','Silvana','Diaz',160,200,'1234567',24);
- end;
-
-SELECT * FROM PATIENTS;
-
---crear un trigger de auditorio ejemplo 2
-
-CREATE TABLE audit_doctors
-(
-USER_NAME VARCHAR2(25),
-SERVER_HOST VARCHAR2(25),
-DATE_ACTION VARCHAR2(25),
-EVENT_NAME VARCHAR2(25),
-DOCTOR_NAME VARCHAR2(25),
-DOCTOR_LASTNAME VARCHAR(25)
-);
-
-
-CREATE OR REPLACE TRIGGER tr_audit_doctors--creamos el trigger 
-    BEFORE UPDATE OR DELETE ON DOCTORS-- aqui ponemos la accion como queremeos que se ejecute 
-    FOR EACH ROW-- va a recorrer toda la tabla 
-    DECLARE -- la variables para empezar a usar 
-        user_name_value VARCHAR2(25);
-        server_host_value VARCHAR2(25);
-        sys_date_value VARCHAR2(25);
-        event_name VARCHAR2(25);
+CREATE PROCEDURE generate_age
+    AS
+        CURSOR cursor_patients IS SELECT * FROM PATIENTS;
+        fila cursor_patients%ROWTYPE;
+        age_value INTEGER;
     BEGIN
-        SELECT USER INTO user_name_value FROM DUAL;--donde guardamos las variables 
-        SELECT sys_context('USERENV', 'SERVER_HOST') INTO server_host_value FROM DUAL;
-        SELECT to_char(SYSDATE) INTO sys_date_value FROM DUAL;
 
-        event_name := CASE-- donde guardamos el caso que vamos a usar 
-            WHEN DELETING THEN 'DELETE'
-            WHEN UPDATING THEN 'UPDATE'
-        END;
+        FOR fila IN cursor_patients
+            loop
+                SELECT TRUNC(MONTHS_BETWEEN(SYSDATE, TO_DATE(fila.PATIENT_DATE_OF_BIRTH)) / 12)
+                INTO age_value FROM DUAL;
 
-        INSERT INTO audit_doctors (USER_NAME, SERVER_HOST, DATE_ACTION, EVENT_NAME, DOCTOR_NAME, DOCTOR_LASTNAME)
-        VALUES (user_name_value, server_host_value, sys_date_value, event_name, :OLD.DOCTOR_NAME, :OLD.DOCTOR_LASTNAME);
+                UPDATE PATIENTS SET PATIENTS.PATIENTS_AGE = age_value WHERE PATIENT_ID = fila.PATIENT_ID;
+            end loop;
 
     END;
 /
 
---ejercicios 
---depositos
-CREATE OR REPLACE PROCEDURE DEPOSITO(DINERO IN NUMBER, ID_ IN NUMBER, ESTADO IN CLOB)
-IS
-    MOVIMIENTO_ID NUMBER;
-    CLIENTE_ID NUMBER;
-    TIPO CLOB;
-    MONTO NUMBER;
-    FECHA DATE;
+-- EXECUTE generate_age;
+begin
+  generate_age;
+end;
 
-    MONTO_AC NUMBER;
-    sql_string VARCHAR2(800);
+-- EJEMPLO 2
+-- Crear una SP que me permita insertar nuevos registros.
+-- El SP debe ser capaz de insertar nuevos registros a la tabla PATIENTS.
 
-BEGIN 
+CREATE OR REPLACE PROCEDURE patients_row_create(
+    ID IN OUT INTEGER,
+    GENDER IN CHAR,
+    DATE_OF_BIRTH IN DATE,
+    NAME IN VARCHAR2,
+    LASTNAME IN VARCHAR2,
+    HEIGHT IN NUMBER,
+    WEIGHT IN NUMBER,
+    CELLPHONE IN VARCHAR2,
+    AGE IN NUMBER
+    )
+    AS
+        validate_id NUMBER;
+    BEGIN
+        SELECT COUNT(pa.PATIENT_ID) INTO validate_id
+        FROM PATIENTS pa
+        WHERE pa.PATIENT_ID = ID;
 
-    SELECT TRUNC(DBMS_RANDOM.VALUE(1,100)) INTO MOVIMIENTO_ID FROM DUAL;
-    SELECT ID_ INTO CLIENTE_ID FROM DUAL;
-    SELECT ESTADO INTO TIPO FROM DUAL;
-    SELECT DINERO INTO MONTO FROM DUAL;
-    SELECT TO_CHAR(SYSDATE,'YY-MM-DD') INTO FECHA FROM DUAL;
+        if validate_id > 0 then
+            SELECT MAX(pa.PATIENT_ID) INTO ID
+            FROM PATIENTS pa;
+            ID := ID + 1;
+        end if;
 
-    SELECT saldo INTO MONTO_AC 
-    FROM clientes_finanzas 
-    WHERE cliente_id = ID_;
-
-    UPDATE clientes_finanzas 
-    SET saldo = (SELECT (DINERO + MONTO_AC) FROM DUAL) 
-    WHERE cliente_id = ID_; 
-
-    sql_string := 'INSERT INTO movimientos_finanzas(movimiento_id,cliente_id,tipo,monto,fecha) VALUES(:1,:2,:3,:4,:5)';
-
-    EXECUTE IMMEDIATE sql_string 
-    USING MOVIMIENTO_ID,CLIENTE_ID,TIPO,MONTO,FECHA;
-
-END;
+        insert into PATIENTS (PATIENT_GENDER, PATIENT_DATE_OF_BIRTH, PATIENT_NAME,
+                              PATIENT_LASTNAME, PATIENT_HEIGHT, PATIENT_WEIGHT,
+                              PATIENT_CELLPHONE, PATIENTS_AGE) VALUES
+            (GENDER, DATE_OF_BIRTH, NAME, LASTNAME, HEIGHT, WEIGHT, CELLPHONE, AGE);
+    END;
 /
 
---Deposito 
-CREATE OR REPLACE PROCEDURE RETIRO (DINERO IN NUMBER, ID_ IN NUMBER)
-IS 
+declare
+    new_ID NUMBER := 1;
+begin
+    patients_row_create(new_ID, 'm', DATE '2001-06-10', 'William2', 'Barra2', 160, 200, '76531214', 50);
+end;
 
-DINERO_AC NUMBER;
-MENSAJE CLOB;
+SELECT * FROM PATIENTS;
 
-BEGIN 
+-- Crear una SP que me permita insertar nuevos registros.
+-- El SP debe ser capaz de insertar nuevos registros a la tabla de auditoría de patients.
 
-SELECT saldo INTO DINERO_AC FROM clientes_finanzas WHERE cliente_id = ID_;
+SELECT USER FROM DUAL;
+SELECT sys_context('USERENV', 'SERVER_HOST') FROM DUAL;
+SELECT to_char(SYSDATE) FROM DUAL;
 
-IF (DINERO_AC - DINERO) >= 0 THEN
+CREATE TABLE audit_patients
+(
+    USER_NAME VARCHAR2(20),
+    HOST_NAME VARCHAR2(20),
+    SYS_DATE VARCHAR2(15),
+    PATIENT_NAME          VARCHAR2(25),
+    PATIENT_LASTNAME      VARCHAR2(25)
+);
 
-UPDATE clientes_finanzas SET saldo =(DINERO_AC - DINERO) WHERE cliente_id = ID_; 
+CREATE OR REPLACE PROCEDURE insert_data_to_audit_table
+    AS
+        user_name_value VARCHAR2(25);
+        host_name_value VARCHAR2(25);
+        sys_date_value VARCHAR2(25);
+        sql_string VARCHAR2(800);
+    BEGIN
+        SELECT USER INTO user_name_value FROM DUAL;
+        SELECT sys_context('USERENV', 'SERVER_HOST') INTO host_name_value FROM DUAL;
+        SELECT to_char(SYSDATE) INTO sys_date_value FROM DUAL;
 
-ELSE 
-  DBMS_OUTPUT.PUT_LINE('Saldo insuficiente');
-   RETURN;
-END IF;
+        sql_string := 'INSERT INTO audit_patients(USER_NAME, HOST_NAME, SYS_DATE, PATIENT_NAME, PATIENT_LASTNAME) ';
+        sql_string := sql_string || 'VALUES (:1, :2, :3, :4, :5)';
 
-INSERT INTO movimientos_finanzas( movimiento_id,cliente_id,tipo,monto,fecha)
-VALUES((SELECT TRUNC(DBMS_RANDOM.VALUE(1,100)) FROM DUAL),ID_,'RETIRO',DINERO,SYSDATE); 
+        EXECUTE IMMEDIATE sql_string USING user_name_value, host_name_value, sys_date_value, 'William2', 'Barra2';
 
-END;
+    END;
 /
 
---retiro  
-CREATE OR REPLACE PROCEDURE RETIRO (DINERO IN NUMBER, ID_ IN NUMBER)
-IS 
+begin
+    insert_data_to_audit_table;
+end;
 
-DINERO_AC NUMBER;
-MENSAJE CLOB;
-
-BEGIN 
-
-SELECT saldo INTO DINERO_AC FROM clientes_finanzas WHERE cliente_id = ID_;
-
-IF (DINERO_AC - DINERO) >= 0 THEN
-
-UPDATE clientes_finanzas SET saldo =(DINERO_AC - DINERO) WHERE cliente_id = ID_; 
-
-ELSE 
-  DBMS_OUTPUT.PUT_LINE('Saldo insuficiente');
-   RETURN;
-END IF;
-
-INSERT INTO movimientos_finanzas( movimiento_id,cliente_id,tipo,monto,fecha)
-VALUES((SELECT TRUNC(DBMS_RANDOM.VALUE(1,100)) FROM DUAL),ID_,'RETIRO',DINERO,SYSDATE); 
-
-END;
-/
-
-CREATE OR REPLACE PROCEDURE TRANSFERENCIA(DINERO IN NUMBER, ID_ORIGEN IN NUMBER , ID_DESTINO IN NUMBER)
-
-IS 
-
-DINERO_OR NUMBER;
-id_salida NUMBER;
-id_entrada NUMBER;
-
-BEGIN 
-
--- VALIDADOR 
-
-SELECT saldo INTO DINERO_OR FROM clientes_finanzas WHERE cliente_id = ID_ORIGEN;
-
-IF DINERO_OR < DINERO THEN
-DBMS_OUTPUT.PUT_LINE('SALDO INSUFICIENTE');
-RETURN;
-END IF;
-
-UPDATE clientes_finanzas SET saldo = (DINERO + SALDO) WHERE cliente_id = ID_DESTINO;
-UPDATE clientes_finanzas SET saldo = (SALDO - DINERO) WHERE cliente_id = ID_ORIGEN;
-
-SELECT seq_movimientos.NEXTVAL INTO id_salida FROM DUAL;
-SELECT seq_movimientos.NEXTVAL INTO id_entrada FROM DUAL;
-
-INSERT INTO movimientos_finanzas 
-(movimiento_id,cliente_id,tipo,monto,fecha) 
-VALUES (id_salida,ID_ORIGEN,'SALIDA',DINERO,SYSDATE);
-
-INSERT INTO movimientos_finanzas 
-(movimiento_id,cliente_id,tipo,monto,fecha) 
-VALUES (id_entrada,ID_DESTINO,'ENTRADA',DINERO,SYSDATE);
-
-EXCEPTION
-   WHEN NO_DATA_FOUND THEN
-      DBMS_OUTPUT.PUT_LINE('Cliente no existe');
-
-END;
-/
-
-
+SELECT * FROM audit_patients;
 
 
 

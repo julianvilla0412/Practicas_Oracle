@@ -20,7 +20,7 @@ SELECT get_current_year FROM DUAL;
 
 
 -- Crear una funcion que me permita generar un reporte(nombres, apellidos y edad) de los doctores registrados.
--- El nombre y apellido debe ser concatenados en una sola columna.
+-- El nombre y apellido debe ser concatenados en una sola columna. Siento que esto es más una función para unir dos palabras a concatenar 
 SELECT CONCAT('William', CONCAT(' ', 'Barra')) FROM DUAL;
 
 -- SOLUCION
