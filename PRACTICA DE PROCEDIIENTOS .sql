@@ -12,14 +12,14 @@ ALTER TABLE PATIENTS ADD PATIENTS_AGE INTEGER;
 
 CREATE PROCEDURE generate_age
     AS
-        CURSOR cursor_patients IS SELECT * FROM PATIENTS;
+        CURSOR cursor_patients IS SELECT * FROM PATIENTS;--aqui creamos el cursor y ponemos que tabla va recorrer 
         fila cursor_patients%ROWTYPE;
         age_value INTEGER;
     BEGIN
 
         FOR fila IN cursor_patients
             loop
-                SELECT TRUNC(MONTHS_BETWEEN(SYSDATE, TO_DATE(fila.PATIENT_DATE_OF_BIRTH)) / 12)
+                SELECT TRUNC(MONTHS_BETWEEN(SYSDATE, TO_DATE(fila.PATIENT_DATE_OF_BIRTH)) / 12)-- en la variable metemos el dato de la fecha actual 
                 INTO age_value FROM DUAL;
 
                 UPDATE PATIENTS SET PATIENTS.PATIENTS_AGE = age_value WHERE PATIENT_ID = fila.PATIENT_ID;
@@ -32,6 +32,9 @@ CREATE PROCEDURE generate_age
 begin
   generate_age;
 end;
+--probamos
+SELECT * FROM PATIENTS;
+
 
 -- EJEMPLO 2
 -- Crear una SP que me permita insertar nuevos registros.
@@ -47,16 +50,16 @@ CREATE OR REPLACE PROCEDURE patients_row_create(
     WEIGHT IN NUMBER,
     CELLPHONE IN VARCHAR2,
     AGE IN NUMBER
-    )
+    )--ESTOS SON LOS PARAMETROS TANTO DE ENTRADA Y SALIDA PARA INSERTA DATOS
     AS
         validate_id NUMBER;
     BEGIN
-        SELECT COUNT(pa.PATIENT_ID) INTO validate_id
-        FROM PATIENTS pa
+        SELECT COUNT(pa.PATIENT_ID) INTO validate_id-- ESTA consulta revisa si el id que estamos ingresando esta en la tabla 
+        FROM PATIENTS pa -- si esta el valor va a ser 1 porque encontro 1 0 si no encuentra el registro
         WHERE pa.PATIENT_ID = ID;
 
         if validate_id > 0 then
-            SELECT MAX(pa.PATIENT_ID) INTO ID
+            SELECT MAX(pa.PATIENT_ID) INTO ID--ponemos el maximo id  y despues le sumamos 1
             FROM PATIENTS pa;
             ID := ID + 1;
         end if;
@@ -75,6 +78,68 @@ begin
 end;
 
 SELECT * FROM PATIENTS;
+
+
+--otra forma de realizarolo 
+CREATE OR REPLACE PROCEDURE patients_row_create(
+    GENDER IN CHAR,
+    DATE_OF_BIRTH IN DATE,
+    NAME IN VARCHAR2,
+    LASTNAME IN VARCHAR2,
+    HEIGHT IN NUMBER,
+    WEIGHT IN NUMBER,
+    CELLPHONE IN VARCHAR2
+)
+AS
+    AGE NUMBER;
+BEGIN
+    AGE := TRUNC(MONTHS_BETWEEN(SYSDATE, DATE_OF_BIRTH) / 12);
+
+    INSERT INTO PATIENTS (
+        PATIENT_GENDER,
+        PATIENT_DATE_OF_BIRTH,
+        PATIENT_NAME,
+        PATIENT_LASTNAME,
+        PATIENT_HEIGHT,
+        PATIENT_WEIGHT,
+        PATIENT_CELLPHONE,
+        PATIENTS_AGE
+    )
+    VALUES (
+        GENDER,
+        DATE_OF_BIRTH,
+        NAME,
+        LASTNAME,
+        HEIGHT,
+        WEIGHT,
+        CELLPHONE,
+        AGE
+    );
+END;
+/
+
+
+BEGIN
+    patients_row_create(
+        'm',
+        TO_DATE('2000-06-10', 'YYYY-MM-DD'),
+        'Carlos',
+        'Almada',
+        180,
+        75,
+        '+502 55555555'
+    );
+END;
+/
+
+SELECT *
+FROM PATIENTS;
+
+
+
+
+
+
 
 -- Crear una SP que me permita insertar nuevos registros.
 -- El SP debe ser capaz de insertar nuevos registros a la tabla de auditoría de patients.
