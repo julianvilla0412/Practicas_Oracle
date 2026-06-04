@@ -126,7 +126,7 @@ CREATE OR REPLACE PROCEDURE REGISTRO_DE_PAGO(
         
         
         INSERT INTO PAGOS_CONTA (MONTO_PRESTAMO,FECHA_PAGO)
-        VALUES (PRESTAMOS_CONTA_P,sysdate);
+        VALUES (PRESTAMOS_CONTA_P,SELECT sysdate From dual);
         
     end if;
   
