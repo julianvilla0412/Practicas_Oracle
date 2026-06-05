@@ -1,5 +1,6 @@
 --Ejercicio 1: Calcular IVA de una factura
 --Objetivo: crear una función que reciba el subtotal de una factura y devuelva el IVA del 12%.
+SET SERVEROUTPUT ON;
 
 CREATE OR REPLACE FUNCTION calculate_iva (VENTA IN NUMERIC) -- AQUI PUSE UN PARAMETRO DE ENTRADA 
 RETURN NUMERIC IS --RETORNAMOS UN VALOR NUMERICO
@@ -99,41 +100,103 @@ COMMIT;
 --Q700
 
 CREATE OR REPLACE PROCEDURE REGISTRO_DE_PAGO(
-  CLIENTE_ID_P IN OUT NUMBER,
-  MONTO_PRESTAMO_P IN NUMBER,
-  FECHA_DE_PAGO_P IN DATE
+  CLIENTE_ID_P IN  NUMBER,
+  MONTO_PRESTAMO_P IN NUMBER
   )
   AS
   validate_id NUMBER;
   Validor_prestamo NUMBER;
   cantidad_usuario NUMBER;
   saldo_ac NUMBER;
+  FECHA_AC DATE;
   BEGIN
+  
+  SELECT SYSDATE INTO FECHA_AC FROM DUAL;
   
    SELECT COUNT(CLIENTES_CONTA.cliente_id) INTO validate_id-- ESTA consulta revisa si el id que estamos ingresando esta en la tabla 
         FROM CLIENTES_CONTA -- si esta el valor va a ser 1 porque encontro 1 0 si no encuentra el registro
         WHERE CLIENTES_CONTA.cliente_id = CLIENTE_ID_P;
         
-        SELECT SALDO INTO saldo_ac FROM CLIENTES_CONTA WHERE cliente_id = CLIENTE_ID_P;
-        
+        SELECT SALDO INTO saldo_ac FROM CLIENTES_CONTA WHERE CLIENTE_ID = CLIENTE_ID_P;
         
         Validor_prestamo := saldo_ac - MONTO_PRESTAMO_P;
         
-        IF (validate_id > 0)  AND (Validor_prestamo > 0) then
+        if (validate_id > 0) AND (Validor_prestamo > 0) then
         
         
-        UPDATE CLIENTES_CONTA SET SALDO = saldo_ac WHERE CLIENTE_ID = CLIENTE_ID_P; 
+        UPDATE CLIENTES_CONTA SET SALDO = Validor_prestamo WHERE CLIENTE_ID = CLIENTE_ID_P; 
         
         
-        INSERT INTO PAGOS_CONTA (MONTO_PRESTAMO,FECHA_PAGO)
-        VALUES (PRESTAMOS_CONTA_P,SELECT sysdate From dual);
+        INSERT INTO PAGOS_CONTA (CLIENTE_ID,MONTO,FECHA_PAGO)
+        VALUES (CLIENTE_ID_P,MONTO_PRESTAMO_P,FECHA_AC);
         
-    end if;
-  
+      elsif MONTO_PRESTAMO_P > saldo_ac then
+      
+        DBMS_OUTPUT.PUT_LINE('MUCHO DINERO');
+       
+       elsif validate_id = 0 then
+       
+        DBMS_OUTPUT.PUT_LINE('NO EXISTE EL CLIENTE');
+       
+       end if;
+        
+        
   
   
   END;
   /
+
+begin
+REGISTRO_DE_PAGO(3,500);
+END;
+
+SELECT * FROM CLIENTES_CONTA;
+SELECT * FROM PAGOS_CONTA;
+
+--Registra_Prestamos
+--Verificar que el cliente exista en CLIENTES_CONTA.
+--Si el cliente no existe, mostrar mensaje.
+--Si existe, insertar el préstamo en PRESTAMOS_CONTA.
+--Calcular el interés del préstamo.
+--Sumar al saldo del cliente:
+
+CREATE OR REPLACE PROCEDURE registro_prestamos(clientes_id_p IN NUMBER,dinero_p IN NUMBER, interes_p IN NUMBER)
+AS
+saldo_ac NUMBER;
+fecha_ac DATE;
+validate_id NUMBER;
+saldo_nuevo NUMBER;
+nuevo_interes NUMBER;
+BEGIN 
+
+ SELECT COUNT(CLIENTES_CONTA.cliente_id) INTO validate_id-- ESTA consulta revisa si el id que estamos ingresando esta en la tabla 
+        FROM CLIENTES_CONTA -- si esta el valor va a ser 1 porque encontro 1 0 si no encuentra el registro
+        WHERE CLIENTES_CONTA.cliente_id = clientes_id_p;        
+
+        SELECT SYSDATE INTO fecha_ac FROM DUAL;       
+        if validate_id > 0 then 
+        SELECT SALDO INTO saldo_ac FROM CLIENTES_CONTA WHERE CLIENTE_ID = clientes_id_p;
+        nuevo_interes:= dinero_p * (interes_p/100);
+        saldo_nuevo := (saldo_ac + dinero_p) + nuevo_interes; 
+            UPDATE CLIENTES_CONTA SET SALDO = saldo_nuevo WHERE CLIENTE_ID = clientes_id_p;
+            
+         INSERT INTO PRESTAMOS_CONTA (CLIENTE_ID,MONTO_PRESTAMO,TASA_INTERES,FECHA_PRESTAMO)
+            VALUES(clientes_id_p,dinero_p,interes_p,fecha_ac);
+    
+        ELSE 
+          DBMS_OUTPUT.PUT_LINE('NO EXISTE EL CLIENTE');
+        end if;
+        
+        
+        
+END;
+
+/
+begin 
+registro_prestamos(1,2000,10);
+END;
+
+SELECT * FROM CLIENTES_CONTA;
 
 
 
