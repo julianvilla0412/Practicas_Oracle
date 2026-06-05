@@ -1,5 +1,5 @@
 SELECT * FROM audit_patients;
-SET SERVEROUTPUT ON;
+
 -- Manejo de TRIGGERS
 -- Ejemplo1
 -- Crear un TRIGGER que permita validar si una edad es correcta.
@@ -81,14 +81,14 @@ SELECT * FROM DOCTORS;
 INSERT INTO DOCTORS (DOCTOR_NAME, DOCTOR_LASTNAME, DOCTOR_DATE_OF_BIRTH, DOCTOR_AGE) VALUES
     ('Juan', 'Misael', DATE '1975-12-10', 38);
 
-UPDATE DOCTORS SET DOCTOR_NAME = 'Yuan' WHERE STAFF_ID = 3;
-DELETE doctors WHERE staff_id = 3;
+UPDATE DOCTORS SET DOCTOR_NAME = 'Yuan' WHERE STAFF_ID = 21;
+DELETE doctors WHERE staff_id = 70;
 
 -- EJERCICIO FINAl
 -- Crear un TRIGGER que use una función en su lógica.
 -- Podría crear una función que valide si la edad es correcta. De ser correcta retorna 1 caso contrario retorna 0.
 
-CREATE FUNCTION fn_validate_correct_age(-- es validor en este caso tenemos variables de entrada
+CREATE FUNCTION fn_validate_correct_age(
         DATE_OF_BIRTH IN VARCHAR2,
         AGE_DATA IN NUMBER
     )
@@ -109,7 +109,7 @@ CREATE FUNCTION fn_validate_correct_age(-- es validor en este caso tenemos varia
 /
 
 CREATE OR REPLACE TRIGGER tr_validate_age_v2
-    BEFORE INSERT ON PATIENTS --  SE EJECUTA ANTES DE  EJECUTAR EN LA TABLA PACIENTES
+    BEFORE INSERT ON PATIENTS
     FOR EACH ROW
     BEGIN
         if fn_validate_correct_age(:NEW.PATIENT_DATE_OF_BIRTH, :NEW.PATIENTS_AGE) = 0
@@ -126,68 +126,6 @@ begin
 end;
 
 SELECT * FROM PATIENTS;
--- ejercicios CREAR UN VALIDOR DE CUENTAS 
-CREATE OR REPLACE TRIGGER validor_dinero
-BEFORE INSERT ON PAGOS 
-FOR EACH ROW
-DECLARE 
-saldo_ac NUMBER;
-MONTO_CLIENTE NUMBER;
-BEGIN
-
-
-SELECT saldo INTO saldo_ac FROM CLIENTES WHERE CLIENTES.ID = :NEW.CLIENTE_ID;
-        
-  IF :NEW.MONTO > saldo_ac THEN
-RAISE_APPLICATION_ERROR(-20001, 'Sobrepasa lo que debes');
-  RETURN;
-        END IF;
-        
-        
-
-
-
-
-END;
-/
-
-
-
-INSERT INTO PAGOS VALUES (16, 1, 100, SYSDATE);
-
-SELECT * FROM CLIENTES;
-SELECT * FROM PAGOS;
-
-UPDATE CLIENTES SET SALDO = 1000 WHERE ID = 1;
-
-
-CREATE OR REPLACE TRIGGER PAGO_REALIZADO
-AFTER INSERT ON PAGOS
-FOR EACH ROW
-DECLARE 
-
-SALDO_AC NUMBER;
-
-BEGIN 
-
-SELECT SALDO INTO SALDO_AC FROM CLIENTES WHERE CLIENTES.ID = :NEW.CLIENTE_ID;
-
-
-
-UPDATE CLIENTES SET SALDO = (SALDO_AC - :NEW.MONTO) WHERE CLIENTES.ID = :NEW.CLIENTE_ID;
-
-END;
-
-
-
-CREATE OR REPLACE TRIGGER AUDITORIA
-BEFORE UPDATE ON FACTURAS
-FOR EACH ROW 
-DECLARE 
-
-BEGIN 
-
-
  
 
 
